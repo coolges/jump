@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#162447">
+  <title>诺诺跳跃</title>
+  <style>
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:#0d1530;color:#fff;touch-action:none}
+    #game{display:block;width:100%;height:100%}
+    .hud{position:fixed;inset:0;pointer-events:none}
+    .brand{position:absolute;left:22px;top:18px;font-size:16px;font-weight:800;letter-spacing:.18em;color:#dff7ff}
+    .score{position:absolute;top:18px;left:50%;transform:translateX(-50%);font-size:44px;font-weight:900;text-shadow:0 6px 24px #0008}
+    .best{position:absolute;right:22px;top:20px;font-size:14px;color:#b8c8e8}
+    .tip{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:999px;background:#071126a8;border:1px solid #ffffff26;font-size:14px;white-space:nowrap}
+    .overlay{position:fixed;inset:0;display:grid;place-items:center;background:#071126bf;backdrop-filter:blur(10px)}
+    .card{width:min(88vw,420px);padding:34px;text-align:center;border:1px solid #ffffff24;border-radius:28px;background:linear-gradient(145deg,#22345ad9,#111b38e6);box-shadow:0 30px 90px #0008}
+    h1{margin:0 0 10px;font-size:42px}.card p{color:#cbd8ef;line-height:1.7}.card button{pointer-events:auto;border:0;border-radius:16px;padding:14px 34px;font-size:18px;font-weight:900;color:#102044;background:linear-gradient(135deg,#82f4ff,#f9df6d);box-shadow:0 10px 28px #4ee5ff4d;cursor:pointer}
+    .hidden{display:none}
+    @media(max-width:520px){.brand{font-size:13px;left:14px}.best{right:14px}.score{font-size:36px}.tip{bottom:18px;font-size:12px}}
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud"><div class="brand">诺诺跳跃</div><div class="score" id="score">0</div><div class="best" id="best">最高 0</div><div class="tip" id="tip">按住蓄力 · 松开起跳</div></div>
+<div class="overlay" id="overlay"><div class="card"><h1 id="title">诺诺跳跃</h1><p id="desc">按住屏幕、鼠标或空格键蓄力，松开后跃向下一个平台。越接近中心，奖励越高。</p><button id="start">开始挑战</button></div></div>
+<script>
+const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d'),scoreEl=document.querySelector('#score'),bestEl=document.querySelector('#best'),overlay=document.querySelector('#overlay'),titleEl=document.querySelector('#title'),descEl=document.querySelector('#desc'),startBtn=document.querySelector('#start'),tip=document.querySelector('#tip');
+let W,H,dpr,score=0,best=+(localStorage.jumpBest||0),running=false,charging=false,power=0,last=0,cam=0,shake=0;
+let player,platforms=[],particles=[];
+bestEl.textContent='最高 '+best;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+function reset(){score=0;cam=0;shake=0;scoreEl.textContent=0;platforms=[{x:W*.17,y:H*.72,w:130,h:25}];for(let i=1;i<9;i++)addPlatform();let p=platforms[0];player={x:p.x+p.w/2,y:p.y-20,vx:0,vy:0,r:18,on:true,target:0};particles=[];running=true;charging=false;power=0}
+function addPlatform(){let prev=platforms[platforms.length-1],gap=100+Math.random()*120,w=70+Math.random()*75,y=Math.max(H*.34,Math.min(H*.79,prev.y+(Math.random()-.5)*150));platforms.push({x:prev.x+prev.w+gap,y,w,h:24})}
+function begin(){reset();overlay.classList.add('hidden');tip.textContent='按住蓄力 · 松开起跳'}
+startBtn.onclick=begin;
+function press(e){if(e)e.preventDefault();if(!running||!player.on||charging)return;charging=true;power=0}
+function release(e){if(e)e.preventDefault();if(!running||!charging)return;charging=false;player.on=false;player.target++;player.vx=230+power*320;player.vy=-(420+power*320)}
+addEventListener('pointerdown',press,{passive:false});addEventListener('pointerup',release,{passive:false});
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();press()}});
+addEventListener('keyup',e=>{if(e.code==='Space'){e.preventDefault();release()}});
+function burst(x,y,color){for(let i=0;i<18;i++)particles.push({x,y,vx:(Math.random()-.5)*220,vy:-Math.random()*180,a:1,c:color,s:2+Math.random()*5})}
+function fail(){running=false;shake=12;best=Math.max(best,score);localStorage.jumpBest=best;bestEl.textContent='最高 '+best;titleEl.textContent='本局 '+score+' 分';descEl.textContent=score===0?'再试一次，短距离也不要蓄力太久。':'很棒！继续练习中心落点，可以获得更高奖励。';startBtn.textContent='再来一局';setTimeout(()=>overlay.classList.remove('hidden'),650)}
+function update(dt){if(!running)return;if(charging){power=Math.min(1,power+dt*.72);player.r=18-power*5;tip.textContent='蓄力 '+Math.round(power*100)+'%'}else player.r+=(18-player.r)*.18;
+ if(!player.on){let oldY=player.y;player.vy+=920*dt;player.x+=player.vx*dt;player.y+=player.vy*dt;
+   if(player.vy>0){let target=platforms[player.target];if(target&&oldY+player.r<=target.y&&player.y+player.r>=target.y&&player.x>target.x&&player.x<target.x+target.w){player.y=target.y-player.r;player.vx=player.vy=0;player.on=true;let center=target.x+target.w/2,delta=Math.abs(player.x-center),bonus=delta<12?3:delta<30?2:1;score+=bonus;scoreEl.textContent=score;tip.textContent=bonus===3?'完美落点 +3':bonus===2?'漂亮 +2':'成功 +1';burst(player.x,player.y+player.r,'#8ff8ff');while(platforms.length<player.target+9)addPlatform()}}
+   if(player.y-cam>H+120)fail()
+ }
+ let desired=Math.max(0,player.x-W*.34);cam+=(desired-cam)*Math.min(1,dt*4.5);
+ particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=360*dt;p.a-=dt*1.8});particles=particles.filter(p=>p.a>0)
+}
+function rounded(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function draw(t){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#101d43');g.addColorStop(.6,'#294c72');g.addColorStop(1,'#e19a73');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.save();ctx.globalAlpha=.15;for(let i=0;i<34;i++){let x=(i*173+t*.008)%W,y=(i*97)%H*.65;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,1+(i%3),0,7);ctx.fill()}ctx.restore();
+ ctx.save();ctx.translate((Math.random()-.5)*shake-cam,(Math.random()-.5)*shake);shake*=.88;
+ platforms.forEach((p,i)=>{if(p.x-cam<-200||p.x-cam>W+200)return;let grad=ctx.createLinearGradient(0,p.y,0,p.y+80);grad.addColorStop(0,i===player?.target?'#f8da67':'#79e7e0');grad.addColorStop(1,'#263762');ctx.fillStyle=grad;rounded(p.x,p.y,p.w,110,12);ctx.fill();ctx.fillStyle='#ffffff50';rounded(p.x+8,p.y+5,p.w-16,5,3);ctx.fill()});
+ particles.forEach(p=>{ctx.globalAlpha=p.a;ctx.fillStyle=p.c;ctx.fillRect(p.x-p.s/2,p.y-p.s/2,p.s,p.s)});ctx.globalAlpha=1;
+ if(player){ctx.save();ctx.translate(player.x,player.y);ctx.fillStyle='#111a36';ctx.shadowBlur=25;ctx.shadowColor='#70eeff';ctx.beginPath();ctx.arc(0,0,player.r,0,7);ctx.fill();ctx.fillStyle='#8ff8ff';ctx.beginPath();ctx.arc(-5,-4,3,0,7);ctx.arc(5,-4,3,0,7);ctx.fill();ctx.restore()}
+ ctx.restore();
+ if(charging){ctx.fillStyle='#ffffff22';rounded(W/2-105,H-76,210,12,6);ctx.fill();let pg=ctx.createLinearGradient(W/2-105,0,W/2+105,0);pg.addColorStop(0,'#78f1ff');pg.addColorStop(1,'#ffe36f');ctx.fillStyle=pg;rounded(W/2-105,H-76,210*power,12,6);ctx.fill()}
+}
+function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw(t);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script>
+</body></html>
